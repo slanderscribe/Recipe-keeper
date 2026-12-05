@@ -1,0 +1,61 @@
+{# Rendered by /api/shopping/resolve from this device's list. Nothing here is stored on the server. #}
+{% macro row(it) %}
+  <li class="{{ 'done' if it.checked }}" data-ids="{{ it.entry_ids|join(',') }}">
+    <button type="button" class="check" data-toggle title="Tick off" aria-label="Tick off">{{ '✓' if it.checked else '○' }}</button>
+    <span class="item-name">{{ it.name }}</span>
+    {% if it.detail %}<span class="item-detail">{{ it.detail }}</span>{% endif %}
+    {% if it.sources %}
+    <details class="src">
+      <summary class="src-count" aria-label="Recipes this comes from">{{ it.sources|length }}</summary>
+      <ul class="src-list">
+        {% for rid, title in it.sources %}
+        <li><a href="{{ url_for('view_recipe', recipe_id=rid) }}">{{ title }}</a></li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+    <button type="button" class="small danger" data-delete title="Remove" aria-label="Remove">×</button>
+  </li>
+{% endmacro %}
+
+{% if check_items %}
+<section class="card reveal" style="--i: 1; margin-bottom: 1rem">
+  <h2 style="margin-top: 0">Check these</h2>
+  <p class="muted">These names were not recognised, so they are not sent to the store. Save a name to the list if it is correct, edit the recipe if it is not, or remove it.</p>
+  <ul class="shop">
+    {% for it in check_items %}{{ row(it) }}{% endfor %}
+  </ul>
+  {% for it in check_items %}
+  <div class="check-actions" style="margin: .25rem 0 1rem">
+    <strong>{{ it.name }}</strong>
+    <button type="button" class="small" data-learn="{{ it.name }}">Save to list</button>
+    {% if it.sources %}
+    <a class="small" href="{{ url_for('edit_recipe', recipe_id=it.sources[0][0]) }}">Edit recipe</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if items or check_items %}
+{% if items %}
+<ul class="shop card reveal" style="--i: 2">
+  {% for it in items %}{{ row(it) }}{% endfor %}
+</ul>
+{% endif %}
+{% if items %}
+<p class="clear-row">
+  <button type="button" class="btn" id="shop-share">Share list</button>
+</p>
+<p class="clear-row">
+  <button type="button" class="btn ghost" data-clear-checked>Clear ticked items</button>
+</p>
+<p class="clear-row">
+  <button type="button" class="btn ghost danger" data-clear-all>Clear all</button>
+</p>
+{% endif %}
+{% else %}
+<div class="card empty reveal" style="--i: 1">
+  <p class="muted">Nothing on the list. Open a recipe and tap “Add checked to shopping list.”</p>
+</div>
+{% endif %}

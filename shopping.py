@@ -577,50 +577,56 @@ def is_known_name(name):
     return is_known_key(item_key((name or "").lower().strip()))
 
 
-def rebuild_items(conn):
-    """Recompute every item from the recipe lines it came from: the name, the amount, and merging of
-    lines that are the same ingredient. Typed-in items are read the same way when their name is known.
-    Run after each change, so rows saved under older rules pick up the current names. The caller commits."""
-    items = conn.execute("SELECT id, name, checked FROM shopping_items ORDER BY id").fetchall()
-    lines = conn.execute("SELECT id, item_id, text FROM shopping_lines ORDER BY id").fetchall()
-    lines_by_item = {}
-    for line in lines:
-        lines_by_item.setdefault(line["item_id"], []).append(line)
+def resolve_entries(entries):
+    """Turn one device's list into the rows to show. Nothing is stored on the server.
 
-    # One unit per recipe line, or per typed-in item that has no lines.
-    units = []  # (checked, key, display, item_id, line_id, parsed_or_None)
-    for it in items:
-        its_lines = lines_by_item.get(it["id"])
-        if its_lines:
-            for line in its_lines:
-                parsed = parse_ingredient(line["text"])
-                if parsed["part"]:
-                    # A sub-heading or an outcome saved by an older version: it is not bought.
-                    conn.execute("DELETE FROM shopping_lines WHERE id=?", (line["id"],))
-                    continue
-                units.append((it["checked"], parsed["key"], parsed["name"], it["id"], line["id"], parsed))
-        else:
-            parsed = parse_ingredient(it["name"])
+    Each entry is a dict: {"id", "kind": "line" or "manual", "text" (for a recipe line),
+    "name" (for a typed-in item), "recipe_id", "recipe_title", "checked"}.
+    The same ingredient from several recipes stacks into one row. Ticked and unticked rows
+    stay separate. Sub-headings and recipe parts are dropped."""
+    groups, order = {}, []
+    for entry in entries:
+        checked = bool(entry.get("checked"))
+        line = None
+        if entry.get("kind") == "manual":
+            typed = " ".join(str(entry.get("name") or "").split())
+            if not typed:
+                continue
+            parsed = parse_ingredient(typed)
             if parsed["known"]:
-                units.append((it["checked"], parsed["key"], parsed["name"], it["id"], None, parsed))
+                key, name, known = parsed["key"], parsed["name"], True
             else:
-                typed = " ".join((it["name"] or "").split())
-                units.append((it["checked"], typed.lower(), typed, it["id"], None, None))
-
-    groups = {}
-    for unit in units:
-        groups.setdefault((unit[0], unit[1]), []).append(unit)
-
-    keep = set()
-    for (checked, key), members in groups.items():
-        target = min(m[3] for m in members)
-        keep.add(target)
-        conn.execute("UPDATE shopping_items SET name=? WHERE id=?", (members[0][2], target))
-        for _, _, _, _, line_id, parsed in members:
-            if line_id is not None:
-                conn.execute("UPDATE shopping_lines SET item_id=?, amount=?, grams=?, count=? WHERE id=?",
-                             (target, parsed["amount"], parsed["grams"], parsed["count"], line_id))
-
-    for it in items:
-        if it["id"] not in keep:
-            conn.execute("DELETE FROM shopping_items WHERE id=?", (it["id"],))
+                key, name, known = typed.lower(), typed, False
+        else:
+            text = str(entry.get("text") or "")
+            if not text.strip():
+                continue
+            parsed = parse_ingredient(text)
+            if parsed["part"]:
+                continue  # a sub-heading or a finished part of the recipe, not something to buy
+            key, name, known = parsed["key"], parsed["name"], parsed["known"]
+            line = {"text": parsed["text"], "amount": parsed["amount"], "grams": parsed["grams"],
+                    "count": parsed["count"], "recipe_id": entry.get("recipe_id"),
+                    "recipe_title": entry.get("recipe_title") or "Recipe"}
+        group_key = (checked, key)
+        if group_key not in groups:
+            groups[group_key] = {"name": name, "checked": checked, "known": known,
+                                 "entry_ids": [], "lines": [], "sources": []}
+            order.append(group_key)
+        group = groups[group_key]
+        group["entry_ids"].append(str(entry.get("id")))
+        if line:
+            group["lines"].append(line)
+            source = (line["recipe_id"], line["recipe_title"])
+            if line["recipe_id"] and source not in group["sources"]:
+                group["sources"].append(source)
+    rows = []
+    for group_key in order:
+        group = groups[group_key]
+        detail = None
+        if group["lines"]:
+            detail = (purchase_text(item_key(group["name"].lower()), group["lines"])
+                      or combined_amounts(group["name"], group["lines"]))
+        rows.append({"name": group["name"], "checked": group["checked"], "entry_ids": group["entry_ids"],
+                     "detail": detail, "sources": group["sources"], "check": not group["known"]})
+    return rows

@@ -61,7 +61,7 @@
     <section class="card reveal" style="--i: 2">
       <h2>Ingredients</h2>
       {% if ingredients %}
-      <form method="post" action="{{ url_for('add_to_shopping', recipe_id=r.id) }}">
+      <form id="add-to-shop" data-recipe-id="{{ r.id }}" data-recipe-title="{{ r.title }}">
         <ul class="checklist">
           {% for ing in ingredients %}
           {% if ing|is_part %}

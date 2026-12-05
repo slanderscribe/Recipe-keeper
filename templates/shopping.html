@@ -1,78 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Shopping list · {{ APP_NAME }}{% endblock %}
-{% macro row(it) %}
-  <li class="{{ 'done' if it.checked }}">
-    <form method="post" action="{{ url_for('toggle_shopping', item_id=it.id) }}">
-      <button class="check" title="Tick off" aria-label="Tick off">{{ '✓' if it.checked else '○' }}</button>
-    </form>
-    <span class="item-name">{{ it.name }}</span>
-    {% if it.detail %}<span class="item-detail">{{ it.detail }}</span>{% endif %}
-    {% if it.sources %}
-    <details class="src">
-      <summary class="src-count" aria-label="Recipes this comes from">{{ it.sources|length }}</summary>
-      <ul class="src-list">
-        {% for rid, title in it.sources %}
-        <li><a href="{{ url_for('view_recipe', recipe_id=rid) }}">{{ title }}</a></li>
-        {% endfor %}
-      </ul>
-    </details>
-    {% endif %}
-    <form method="post" action="{{ url_for('delete_shopping', item_id=it.id) }}">
-      <button class="small danger" title="Remove" aria-label="Remove">×</button>
-    </form>
-  </li>
-{% endmacro %}
 {% block content %}
 <section class="hero reveal" style="--i: 0">
   <p class="eyebrow">Market run</p>
   <h1>Shopping <em>list</em></h1>
-  <form method="post" action="{{ url_for('add_shopping_item') }}" class="inline-add" style="margin-top: 1rem">
+  <p class="muted" style="margin: .5rem 0 0">This list is kept on this device only. Other people in the family have their own.</p>
+  <form id="shop-add" class="inline-add" style="margin-top: 1rem">
     <input type="text" name="name" placeholder="Add an item, e.g. 2 lemons" required>
     <button class="btn">Add</button>
   </form>
 </section>
 
-{% if check_items %}
-<section class="card reveal" style="--i: 1; margin-bottom: 1rem">
-  <h2 style="margin-top: 0">Check these</h2>
-  <p class="muted">These names were not recognised, so they are not sent to the store. Save a name to the list if it is correct, edit the recipe if it is not, or remove it.</p>
-  <ul class="shop">
-    {% for it in check_items %}{{ row(it) }}{% endfor %}
-  </ul>
-  {% for it in check_items %}
-  <div class="check-actions" style="margin: .25rem 0 1rem">
-    <strong>{{ it.name }}</strong>
-    <form method="post" action="{{ url_for('approve_shopping', item_id=it.id) }}" style="display:inline">
-      <button class="small">Save to list</button>
-    </form>
-    {% if it.sources %}
-    <a class="small" href="{{ url_for('edit_recipe', recipe_id=it.sources[0][0]) }}">Edit recipe</a>
-    {% endif %}
-  </div>
-  {% endfor %}
-</section>
-{% endif %}
-
-{% if items or check_items %}
-{% if items %}
-<ul class="shop card reveal" style="--i: 2">
-  {% for it in items %}{{ row(it) }}{% endfor %}
-</ul>
-{% endif %}
-<p class="clear-row">
-  <button type="button" class="btn" data-share data-share-url="{{ url_for('shopping_share') }}" data-share-title="Shopping list">Share list</button>
-</p>
-<form method="post" action="{{ url_for('clear_checked') }}" class="clear-row"
-      onsubmit="return confirm('Remove everything that is ticked off?')">
-  <button class="btn ghost">Clear ticked items</button>
-</form>
-<form method="post" action="{{ url_for('clear_all') }}" class="clear-row"
-      onsubmit="return confirm('Remove every item from the shopping list?')">
-  <button class="btn ghost danger">Clear all</button>
-</form>
-{% else %}
-<div class="card empty reveal" style="--i: 1">
-  <p class="muted">Nothing on the list. Open a recipe and tap “Add checked to shopping list.”</p>
+<div id="shop-root" data-resolve-url="{{ url_for('api_shopping_resolve') }}" data-learn-url="{{ url_for('api_shopping_learn') }}">
+  <p class="muted">Loading your list…</p>
 </div>
-{% endif %}
 {% endblock %}

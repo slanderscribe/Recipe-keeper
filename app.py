@@ -13,8 +13,7 @@ from datetime import datetime, timedelta, timezone
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request,
                    send_file, send_from_directory, session, url_for, jsonify)
 
-from shopping import (combined_amounts, is_known_name, item_key, load_learned,
-                      parse_ingredient, parse_quantity, purchase_text, rebuild_items)
+from shopping import item_key, load_learned, parse_ingredient, resolve_entries
 from capture import CAPTURE_EXTS, MAX_CAPTURE_PAGES, capture_ready, claude_key, read_recipe
 from importers import (ImportProblem, detect_platform, embed_src,
                        extract_first_url, import_from_url, normalize_url)
@@ -185,11 +184,8 @@ def cover_url(value):
 
 @app.context_processor
 def template_helpers():
-    count = get_db().execute(
-        "SELECT COUNT(*) FROM shopping_items WHERE checked = 0").fetchone()[0]
     return {
         "category_options": sorted(all_category_names().values()),
-        "shopping_count": count,
         "logged_in": bool(APP_PASSWORD),
         "embed_src": embed_src,
         "detect_platform": detect_platform,
@@ -678,88 +674,8 @@ def uploaded_file(filename):
 
 
 # ---------- shopping list ----------
-
-@app.route("/recipes/<int:recipe_id>/shopping", methods=["POST"])
-def add_to_shopping(recipe_id):
-    """Add checked ingredients. The same ingredient from several recipes stacks into one item."""
-    db = get_db()
-    recipe = db.execute("SELECT id, title FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-    if not recipe:
-        abort(404)
-    added = 0
-    skipped = 0
-    stamp = now()
-    for raw in request.form.getlist("items"):
-        if not raw.strip():
-            continue
-        parsed = parse_ingredient(raw)
-        if parsed["part"]:
-            skipped += 1  # a sub-heading or a finished part of the recipe, not something to buy
-            continue
-        item = db.execute(
-            "SELECT id FROM shopping_items WHERE checked=0 AND lower(name)=lower(?)",
-            (parsed["name"],)).fetchone()
-        if item:
-            item_id = item["id"]
-        else:
-            item_id = db.execute(
-                "INSERT INTO shopping_items (name, recipe_id, checked, created_at) VALUES (?, NULL, 0, ?)",
-                (parsed["name"], stamp)).lastrowid
-        already = db.execute(
-            "SELECT 1 FROM shopping_lines WHERE item_id=? AND recipe_id=? AND text=?",
-            (item_id, recipe_id, parsed["text"])).fetchone()
-        if already:
-            continue
-        db.execute(
-            """INSERT INTO shopping_lines (item_id, recipe_id, recipe_title, text, amount, grams, count,
-               created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (item_id, recipe_id, recipe["title"], parsed["text"], parsed["amount"],
-             parsed["grams"], parsed["count"], stamp))
-        added += 1
-    rebuild_items(db)
-    db.commit()
-    message = f"Added {added} item(s) to the shopping list." if added else "Those items are already on the list."
-    if skipped:
-        message += f" Skipped {skipped} sub-heading(s) or recipe part(s)."
-    flash(message, "ok")
-    return redirect(url_for("view_recipe", recipe_id=recipe_id))
-
-
-def shopping_rows():
-    """Each item with the amount to buy, and the recipes it comes from."""
-    db = get_db()
-    items = db.execute(
-        """SELECT s.*, r.title AS recipe_title
-           FROM shopping_items s LEFT JOIN recipes r ON r.id = s.recipe_id
-           ORDER BY s.checked, s.created_at, s.id""").fetchall()
-    lines_by_item = {}
-    for line in db.execute("SELECT * FROM shopping_lines ORDER BY id"):
-        lines_by_item.setdefault(line["item_id"], []).append(line)
-    rows = []
-    for it in items:
-        lines = lines_by_item.get(it["id"], [])
-        detail = None
-        sources = []
-        if lines:
-            detail = purchase_text(item_key(it["name"].lower()), lines)
-            if not detail:
-                # No package rule for this ingredient: list what the recipes call for.
-                detail = combined_amounts(it["name"], lines)
-            sources = list(dict.fromkeys(
-                (l["recipe_id"], l["recipe_title"]) for l in lines if l["recipe_id"]))
-        elif it["recipe_id"]:
-            sources = [(it["recipe_id"], it["recipe_title"] or "Recipe")]
-        rows.append({"id": it["id"], "name": it["name"], "checked": it["checked"],
-                     "detail": detail, "sources": sources, "check": not is_known_name(it["name"])})
-    return rows
-
-
-def refresh_shopping():
-    """Bring every saved item in line with the current naming rules."""
-    db = get_db()
-    rebuild_items(db)
-    db.commit()
-
+# The list lives on each device (browser storage), so every person has their own. The server only
+# works out names and amounts for the list it is sent, and stores nothing except approved names.
 
 def shopping_share_text(rows):
     """One item per line, for pasting into a text message (Walmart Text to Shop) or any app."""
@@ -777,79 +693,38 @@ def shopping_share_text(rows):
     return "\n".join(lines) + "\n"
 
 
-@app.route("/shopping/share.txt")
-def shopping_share():
-    refresh_shopping()
-    return Response(shopping_share_text(shopping_rows()), mimetype="text/plain; charset=utf-8")
-
-
 @app.route("/shopping")
 def shopping():
-    refresh_shopping()
-    rows = shopping_rows()
-    return render_template("shopping.html",
-                           items=[r for r in rows if not r["check"]],
-                           check_items=[r for r in rows if r["check"]])
+    return render_template("shopping.html")
 
 
-@app.route("/shopping/add", methods=["POST"])
-def add_shopping_item():
-    name = request.form.get("name", "").strip()
-    if name:
+@app.route("/api/shopping/resolve", methods=["POST"])
+def api_shopping_resolve():
+    """Takes this device's list and returns the rows to show, the share text, and the count to not tick."""
+    data = request.get_json(silent=True) or {}
+    entries = [e for e in data.get("entries", []) if isinstance(e, dict) and e.get("id")]
+    rows = resolve_entries(entries)
+    items = [r for r in rows if not r["check"]]
+    check_items = [r for r in rows if r["check"]]
+    html = render_template("_shopping_list.html", items=items, check_items=check_items)
+    return jsonify({
+        "html": html,
+        "share_text": shopping_share_text(rows),
+        "open": sum(1 for r in rows if not r["checked"] and not r["check"]),
+    })
+
+
+@app.route("/api/shopping/learn", methods=["POST"])
+def api_shopping_learn():
+    """Save a name from 'Check these' as a known ingredient, for everyone, so it is accepted from now on."""
+    name = (request.get_json(silent=True) or {}).get("name", "")
+    key = item_key(str(name).lower())
+    if key:
         db = get_db()
-        db.execute("INSERT INTO shopping_items (name, recipe_id, checked, created_at) VALUES (?, NULL, 0, ?)",
-                   (name, now()))
-        rebuild_items(db)
+        db.execute("INSERT OR IGNORE INTO learned_ingredients (key, created_at) VALUES (?, ?)", (key, now()))
         db.commit()
-    return redirect(url_for("shopping"))
-
-
-@app.route("/shopping/<int:item_id>/approve", methods=["POST"])
-def approve_shopping(item_id):
-    """Save an item's name from 'Check these' as a known ingredient, so it is accepted from now on."""
-    db = get_db()
-    row = db.execute("SELECT name FROM shopping_items WHERE id=?", (item_id,)).fetchone()
-    if row:
-        key = item_key(row["name"].lower())
-        if key:
-            db.execute("INSERT OR IGNORE INTO learned_ingredients (key, created_at) VALUES (?, ?)", (key, now()))
-            db.commit()
-            load_learned(db)
-            refresh_shopping()
-            flash(f"Saved “{row['name']}” to the list.", "ok")
-    return redirect(url_for("shopping"))
-
-
-@app.route("/shopping/<int:item_id>/toggle", methods=["POST"])
-def toggle_shopping(item_id):
-    db = get_db()
-    db.execute("UPDATE shopping_items SET checked = 1 - checked WHERE id=?", (item_id,))
-    db.commit()
-    return redirect(url_for("shopping"))
-
-
-@app.route("/shopping/<int:item_id>/delete", methods=["POST"])
-def delete_shopping(item_id):
-    db = get_db()
-    db.execute("DELETE FROM shopping_items WHERE id=?", (item_id,))
-    db.commit()
-    return redirect(url_for("shopping"))
-
-
-@app.route("/shopping/clear-checked", methods=["POST"])
-def clear_checked():
-    db = get_db()
-    db.execute("DELETE FROM shopping_items WHERE checked=1")
-    db.commit()
-    return redirect(url_for("shopping"))
-
-
-@app.route("/shopping/clear-all", methods=["POST"])
-def clear_all():
-    db = get_db()
-    db.execute("DELETE FROM shopping_items")
-    db.commit()
-    return redirect(url_for("shopping"))
+        load_learned(db)
+    return jsonify({"ok": bool(key)})
 
 
 # ---------- backup ----------

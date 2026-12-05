@@ -313,3 +313,150 @@ document.querySelectorAll("[data-share]").forEach(function (button) {
       .catch(function () { flash("Couldn't share"); });
   });
 });
+
+// ---------- shopping list (kept on this device only) ----------
+// The list lives in this browser's storage, so each person has their own. The server only turns
+// the list into rows and share text when asked, and stores nothing except names saved from "Check these".
+(function () {
+  const KEY = "recipe-vault-shopping";
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; }
+  }
+  function save(entries) { localStorage.setItem(KEY, JSON.stringify(entries)); }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function post(url, body) {
+    return fetch(url, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }).then(function (r) { if (!r.ok) throw new Error("bad"); return r.json(); });
+  }
+  function setBadge(count) {
+    document.querySelectorAll("[data-shop-badge]").forEach(function (b) {
+      b.textContent = count ? String(count) : "";
+      b.style.display = count ? "" : "none";
+    });
+  }
+
+  // Recipe page: "Add checked to shopping list" goes into this device's list, then opens it.
+  const addForm = document.getElementById("add-to-shop");
+  if (addForm) {
+    addForm.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      const recipeId = addForm.dataset.recipeId;
+      const recipeTitle = addForm.dataset.recipeTitle;
+      const entries = load();
+      let added = 0;
+      addForm.querySelectorAll('input[name="items"]:checked').forEach(function (box) {
+        const text = box.value;
+        const already = entries.some(function (e) {
+          return e.kind === "line" && e.recipeId === recipeId && e.text === text;
+        });
+        if (already) return;
+        entries.push({ id: newId(), kind: "line", recipeId: recipeId, recipeTitle: recipeTitle,
+                       text: text, checked: false });
+        added += 1;
+      });
+      save(entries);
+      sessionStorage.setItem("rk-flash", added
+        ? "Added " + added + " item(s) to your shopping list."
+        : "Those items are already on your list.");
+      window.location.href = "/shopping";
+    });
+  }
+
+  const root = document.getElementById("shop-root");
+  if (!root) {
+    // Other pages only need the count for the nav badge.
+    const entries = load();
+    if (entries.length) {
+      post(document.body.dataset.shopResolveUrl || "/api/shopping/resolve", { entries: entries })
+        .then(function (data) { setBadge(data.open); }).catch(function () {});
+    } else {
+      setBadge(0);
+    }
+    return;
+  }
+
+  const resolveUrl = root.dataset.resolveUrl;
+  const learnUrl = root.dataset.learnUrl;
+  let shareText = "";
+
+  function render() {
+    return post(resolveUrl, { entries: load() }).then(function (data) {
+      root.innerHTML = data.html;
+      shareText = data.share_text;
+      setBadge(data.open);
+    }).catch(function () {
+      root.innerHTML = '<p class="muted">Couldn’t prepare the list. Check your connection and reload.</p>';
+    });
+  }
+
+  function shareList(button) {
+    const label = button.textContent;
+    function flash(text) {
+      button.textContent = text;
+      setTimeout(function () { button.textContent = label; }, 1800);
+    }
+    if (navigator.share) {
+      return navigator.share({ title: "Shopping list", text: shareText })
+        .catch(function (err) { if (err && err.name !== "AbortError") flash("Couldn’t share"); });
+    }
+    return navigator.clipboard.writeText(shareText)
+      .then(function () { flash("Copied"); })
+      .catch(function () { flash("Couldn’t share"); });
+  }
+
+  root.addEventListener("click", function (ev) {
+    const li = ev.target.closest("li[data-ids]");
+    const ids = li ? li.dataset.ids.split(",") : [];
+    if (ev.target.closest("[data-toggle]") && li) {
+      const wantChecked = !li.classList.contains("done");
+      const entries = load();
+      entries.forEach(function (e) { if (ids.indexOf(e.id) !== -1) e.checked = wantChecked; });
+      save(entries);
+      render();
+    } else if (ev.target.closest("[data-delete]") && li) {
+      save(load().filter(function (e) { return ids.indexOf(e.id) === -1; }));
+      render();
+    } else if (ev.target.closest("[data-learn]")) {
+      const name = ev.target.closest("[data-learn]").dataset.learn;
+      post(learnUrl, { name: name }).then(render).catch(render);
+    } else if (ev.target.closest("[data-clear-checked]")) {
+      save(load().filter(function (e) { return !e.checked; }));
+      render();
+    } else if (ev.target.closest("[data-clear-all]")) {
+      if (confirm("Remove every item from your shopping list?")) {
+        save([]);
+        render();
+      }
+    } else if (ev.target.closest("#shop-share")) {
+      shareList(ev.target.closest("#shop-share"));
+    }
+  });
+
+  const addItem = document.getElementById("shop-add");
+  if (addItem) {
+    addItem.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      const input = addItem.querySelector('input[name="name"]');
+      const name = input.value.trim();
+      if (!name) return;
+      const entries = load();
+      entries.push({ id: newId(), kind: "manual", name: name, checked: false });
+      save(entries);
+      input.value = "";
+      render();
+    });
+  }
+
+  const flash = sessionStorage.getItem("rk-flash");
+  if (flash) {
+    sessionStorage.removeItem("rk-flash");
+    const note = document.createElement("p");
+    note.className = "muted";
+    note.textContent = flash;
+    root.parentNode.insertBefore(note, root);
+  }
+  render();
+})();
