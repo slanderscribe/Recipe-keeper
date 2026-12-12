@@ -52,7 +52,9 @@ CLAUDE_PROMPT = (
     "one recipe. Read every word and return only JSON with these keys:\n"
     '- "title": string, the recipe name.\n'
     '- "ingredients": array of strings, one per ingredient, keeping quantities and units exactly as '
-    "written. Include sub-lists such as syrup or dry ingredients as their own lines.\n"
+    "written. A sub-heading that groups ingredients, such as \"Cookie Dough\", \"Brown Sugar Filling\" or "
+    "\"Crust for 1 large pie\", is not an ingredient: return it as its own string with a colon added "
+    "after it, such as \"Cookie Dough:\", and keep the ingredients under it as separate strings.\n"
     '- "steps": array of strings, one per instruction, in order, without step numbers.\n'
     '- "notes": string with anything that does not fit above, such as oven temperature, servings, '
     "or times. Use an empty string if there is nothing.\n"
