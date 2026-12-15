@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Pantry · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<section class="hero reveal" style="--i: 0">
+  <p class="eyebrow">Kitchen check</p>
+  <h1>Pantry <em>tracker</em></h1>
+  <p class="muted" style="margin: .5rem 0 0">Tap what you have. Tap it again to take it off. Your pantry is kept on this device only.</p>
+  <form id="pantry-add" class="inline-add" style="margin-top: 1rem">
+    <input type="text" name="item" placeholder="Something else, e.g. pumpkin puree" maxlength="120">
+    <button class="btn">Add</button>
+  </form>
+</section>
+
+<section class="card reveal" style="--i: 1; margin-bottom: 1rem">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap">
+    <h2 style="margin: 0">Your pantry <span class="muted" id="pantry-count">(0)</span></h2>
+    <button type="button" class="btn ghost danger small" id="pantry-clear">Clear pantry</button>
+  </div>
+  <div id="pantry-other" class="chips" hidden></div>
+</section>
+
+{% for name, items in groups %}
+<section class="card reveal" style="--i: 2; margin-bottom: 1rem">
+  <h2 style="margin-top: 0">{{ name }}</h2>
+  <div class="chips">
+    {% for item in items %}
+    <button type="button" class="chip" data-item="{{ item }}" aria-pressed="false">{{ item }}</button>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+<section class="card reveal" style="--i: 3; margin-bottom: 1rem">
+  <h2 style="margin-top: 0">What can I make?</h2>
+  <p class="muted" style="margin-top: 0">Pick the kind of meal, then find the recipes that use the most of what you have.</p>
+  <div class="chips" id="pantry-meals" role="group" aria-label="Kind of meal">
+    {% for meal in meals %}
+    <button type="button" class="chip{{ ' active' if loop.first }}" data-meal="{{ meal }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ meal }}</button>
+    {% endfor %}
+  </div>
+  <p style="margin-top: 1rem"><button type="button" class="btn" id="pantry-find">Find recipes</button></p>
+  <div id="pantry-results"></div>
+</section>
+{% endblock %}

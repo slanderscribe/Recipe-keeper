@@ -14,6 +14,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    send_file, send_from_directory, session, url_for, jsonify)
 
 from shopping import item_key, load_learned, parse_ingredient, resolve_entries
+from pantry import MEAL_CATEGORIES, MEALS, PANTRY_GROUPS, match_recipes
 from capture import CAPTURE_EXTS, MAX_CAPTURE_PAGES, capture_ready, claude_key, read_recipe
 from importers import (ImportProblem, detect_platform, embed_src,
                        extract_first_url, import_from_url, normalize_url)
@@ -497,6 +498,27 @@ def import_link():
         return redirect(url_for("new_recipe"))
     draft = run_import(raw)
     return render_template("recipe_form.html", recipe=draft, mode="new")
+
+
+# ---------- pantry ----------
+# What is in the kitchen is kept on each device, like the shopping list. The server only ranks
+# recipes against the items it is sent, and stores nothing.
+
+@app.route("/pantry")
+def pantry():
+    return render_template("pantry.html", groups=PANTRY_GROUPS, meals=[name for name, _ in MEALS])
+
+
+@app.route("/api/pantry/match", methods=["POST"])
+def api_pantry_match():
+    data = request.get_json(silent=True) or {}
+    items = [str(item)[:120] for item in (data.get("items") or []) if str(item).strip()][:300]
+    meal = data.get("meal")
+    if meal not in MEAL_CATEGORIES:
+        meal = None
+    rows = [dict(row) for row in get_db().execute(
+        "SELECT id, title, ingredients, category FROM recipes").fetchall()]
+    return jsonify({"results": match_recipes(rows, items, meal), "recipes_checked": len(rows)})
 
 
 @app.route("/capture", methods=["GET", "POST"])

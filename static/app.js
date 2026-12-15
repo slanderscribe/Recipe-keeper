@@ -460,3 +460,147 @@ document.querySelectorAll("[data-share]").forEach(function (button) {
   }
   render();
 })();
+
+// ---------- pantry tracker (kept on this device only) ----------
+// Tap an item to add it to the pantry, tap again to take it off. "Find recipes" sends the pantry
+// and the kind of meal to the server, which ranks the recipes.
+(function () {
+  const root = document.getElementById("pantry-add");
+  const KEY = "recipe-vault-pantry";
+  if (!document.querySelector(".chip[data-item]") && !document.getElementById("pantry-find")) return;
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; }
+  }
+  function save(items) { localStorage.setItem(KEY, JSON.stringify(items)); }
+  function same(a, b) { return a.toLowerCase() === b.toLowerCase(); }
+  let meal = "Any meal";
+
+  function render() {
+    const items = load();
+    document.getElementById("pantry-count").textContent = "(" + items.length + ")";
+    document.querySelectorAll(".chip[data-item]").forEach(function (chip) {
+      const on = items.some(function (i) { return same(i, chip.dataset.item); });
+      chip.classList.toggle("active", on);
+      chip.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    // Anything added by typing, not from the lists above, shows in its own row.
+    const names = Array.from(document.querySelectorAll(".chip[data-item]")).map(function (c) { return c.dataset.item; });
+    const other = items.filter(function (i) { return !names.some(function (n) { return same(n, i); }); });
+    const row = document.getElementById("pantry-other");
+    row.innerHTML = "";
+    other.forEach(function (name) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip active";
+      chip.textContent = name;
+      chip.setAttribute("aria-pressed", "true");
+      chip.addEventListener("click", function () { toggle(name); });
+      row.appendChild(chip);
+    });
+    row.hidden = other.length === 0;
+  }
+
+  function toggle(name) {
+    const items = load();
+    const at = items.findIndex(function (i) { return same(i, name); });
+    if (at === -1) items.push(name); else items.splice(at, 1);
+    save(items);
+    render();
+  }
+
+  document.querySelectorAll(".chip[data-item]").forEach(function (chip) {
+    chip.addEventListener("click", function () { toggle(chip.dataset.item); });
+  });
+
+  root.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    const input = root.querySelector('input[name="item"]');
+    const name = input.value.trim();
+    if (!name) return;
+    const items = load();
+    if (!items.some(function (i) { return same(i, name); })) items.push(name);
+    save(items);
+    input.value = "";
+    render();
+  });
+
+  document.getElementById("pantry-clear").addEventListener("click", function () {
+    if (confirm("Empty your pantry?")) { save([]); render(); }
+  });
+
+  document.querySelectorAll("#pantry-meals .chip").forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      meal = chip.dataset.meal;
+      document.querySelectorAll("#pantry-meals .chip").forEach(function (c) {
+        const on = c === chip;
+        c.classList.toggle("active", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    });
+  });
+
+  function resultCard(r) {
+    const card = document.createElement("article");
+    card.className = "card";
+    card.style.margin = "0 0 .8rem";
+    const title = document.createElement("h3");
+    title.style.margin = "0 0 .3rem";
+    const link = document.createElement("a");
+    link.href = "/recipes/" + r.id;
+    link.textContent = r.title;
+    title.appendChild(link);
+    card.appendChild(title);
+    const score = document.createElement("p");
+    score.className = "muted";
+    score.style.margin = "0 0 .4rem";
+    score.textContent = r.matched + " of " + r.total + " ingredients on hand (" + r.percent + "%)";
+    card.appendChild(score);
+    const have = document.createElement("p");
+    have.style.margin = "0 0 .3rem";
+    have.textContent = "You have: " + r.have.join(", ");
+    card.appendChild(have);
+    if (r.missing.length) {
+      const missing = document.createElement("p");
+      missing.className = "muted";
+      missing.style.margin = "0";
+      missing.textContent = "Still need: " + r.missing.slice(0, 8).join(", ") + (r.missing.length > 8 ? " and " + (r.missing.length - 8) + " more" : "");
+      card.appendChild(missing);
+    }
+    return card;
+  }
+
+  function note(text) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = text;
+    return p;
+  }
+
+  document.getElementById("pantry-find").addEventListener("click", function () {
+    const out = document.getElementById("pantry-results");
+    const items = load();
+    out.innerHTML = "";
+    if (!items.length) { out.appendChild(note("Tap a few items above first, then find recipes.")); return; }
+    out.appendChild(note("Looking through your recipes…"));
+    fetch("/api/pantry/match", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: items, meal: meal }),
+    }).then(function (r) { if (!r.ok) throw new Error("bad"); return r.json(); })
+      .then(function (data) {
+        out.innerHTML = "";
+        if (!data.results.length) {
+          out.appendChild(note(meal === "Any meal"
+            ? "None of your recipes use these items yet. Try adding a few more."
+            : "No " + meal.toLowerCase() + " recipes use these items yet. Try another meal, or add more items."));
+          return;
+        }
+        out.appendChild(note("Closest matches first, out of " + data.recipes_checked + " recipes."));
+        data.results.forEach(function (r) { out.appendChild(resultCard(r)); });
+      })
+      .catch(function () { out.innerHTML = ""; out.appendChild(note("Couldn’t search right now. Check your connection and try again.")); });
+  });
+
+  render();
+})();
