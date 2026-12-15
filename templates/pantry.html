@@ -22,6 +22,7 @@
 {% for name, items in groups %}
 <section class="card reveal" style="--i: 2; margin-bottom: 1rem">
   <h2 style="margin-top: 0">{{ name }}</h2>
+  {% if notes.get(name) %}<p class="muted small" style="margin-top: 0">{{ notes[name] }}</p>{% endif %}
   <div class="chips">
     {% for item in items %}
     <button type="button" class="chip" data-item="{{ item }}" aria-pressed="false">{{ item }}</button>

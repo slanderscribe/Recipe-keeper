@@ -14,7 +14,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    send_file, send_from_directory, session, url_for, jsonify)
 
 from shopping import item_key, load_learned, parse_ingredient, resolve_entries
-from pantry import MEAL_CATEGORIES, MEALS, PANTRY_GROUPS, match_recipes
+from pantry import MEAL_CATEGORIES, MEALS, PANTRY_GROUPS, PANTRY_NOTES, match_recipes
 from capture import CAPTURE_EXTS, MAX_CAPTURE_PAGES, capture_ready, claude_key, read_recipe
 from importers import (ImportProblem, detect_platform, embed_src,
                        extract_first_url, import_from_url, normalize_url)
@@ -499,7 +499,7 @@ def import_link():
 
 @app.route("/pantry")
 def pantry():
-    return render_template("pantry.html", groups=PANTRY_GROUPS, meals=[name for name, _ in MEALS])
+    return render_template("pantry.html", groups=PANTRY_GROUPS, notes=PANTRY_NOTES, meals=[name for name, _ in MEALS])
 
 
 @app.route("/api/pantry/match", methods=["POST"])

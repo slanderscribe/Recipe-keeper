@@ -501,6 +501,8 @@ KNOWN_INGREDIENTS = set(PACKAGES) | {
 VARIANT_ALIASES = {
     "flour": "all-purpose flour", "all purpose flour": "all-purpose flour", "ap flour": "all-purpose flour",
     "plain flour": "all-purpose flour", "white flour": "all-purpose flour",
+    "unbleached flour": "all-purpose flour", "unbleached all purpose flour": "all-purpose flour",
+    "unbleached bread flour": "bread flour",
     "bread flour": "bread flour", "cake flour": "cake flour", "pastry flour": "pastry flour",
     "self rising flour": "self-rising flour", "whole wheat flour": "whole wheat flour",
     "white whole wheat flour": "whole wheat flour", "almond flour": "almond flour", "rye flour": "rye flour",

@@ -7,8 +7,12 @@ after the same normalisation on both sides (see canon), so "Pecans" in the pantr
 from shopping import parse_ingredient
 
 PANTRY_GROUPS = [
+    ("Flour", [
+        "All-purpose flour", "Bread flour", "Cake flour", "Pastry flour", "Whole wheat flour",
+        "Self-rising flour", "Almond flour", "Rye flour",
+    ]),
     ("Dry goods and baking", [
-        "All-purpose flour", "Bread flour", "Cake flour", "Granulated sugar", "Brown sugar",
+        "Granulated sugar", "Brown sugar",
         "Confectioners sugar", "Baking soda", "Baking powder", "Active dry yeast", "Instant yeast",
         "Cornstarch", "Rolled oats", "Rice", "Spaghetti", "Penne", "Elbow macaroni", "Lasagna noodle",
         "Cocoa powder", "Chocolate chips", "Vanilla extract", "Honey", "Maple syrup", "Peanut butter",
@@ -40,6 +44,11 @@ PANTRY_GROUPS = [
     ]),
     ("Bread and wraps", ["Bread", "Tortillas", "Pie crust"]),
 ]
+
+# Short notes shown under a group heading.
+PANTRY_NOTES = {
+    "Flour": "Unbleached, plain and AP flour all count as all-purpose flour.",
+}
 
 # Meal choices and the recipe categories that count for each (lowercase). None means any recipe.
 MEALS = [

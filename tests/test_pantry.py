@@ -62,3 +62,19 @@ def test_every_group_has_items():
     assert all(items for _, items in PANTRY_GROUPS)
     names = [item for _, items in PANTRY_GROUPS for item in items]
     assert len(names) == len(set(names))
+
+
+def test_unbleached_flour_counts_as_all_purpose():
+    recipe = [{"id": 9, "title": "Cake", "category": "Dessert",
+               "ingredients": "2 cups unbleached flour\n1 cup sugar"}]
+    result = match_recipes(recipe, ["All-purpose flour"], meal="Dessert")[0]
+    assert result["have"] == ["All-purpose flour"]
+    assert result["missing"] == ["Sugar"]
+
+
+def test_flour_types_stay_separate_in_the_pantry():
+    flour = dict(PANTRY_GROUPS)["Flour"]
+    assert "All-purpose flour" in flour and "Bread flour" in flour and "Pastry flour" in flour
+    assert match_recipes(
+        [{"id": 1, "title": "Bread", "category": "Breakfast", "ingredients": "3 cups bread flour"}],
+        ["All-purpose flour"]) == []
