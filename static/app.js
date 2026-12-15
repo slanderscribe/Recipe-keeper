@@ -604,3 +604,26 @@ document.querySelectorAll("[data-share]").forEach(function (button) {
 
   render();
 })();
+
+// Recipe form: a category is required before saving. Stop the save here and point at the field.
+(function () {
+  const form = document.querySelector("form.recipe-form");
+  if (!form) return;
+  form.addEventListener("submit", function (ev) {
+    const category = form.querySelector('input[name="category"]');
+    if (category && !category.value.trim()) {
+      ev.preventDefault();
+      const message = document.getElementById("category-error");
+      if (message) message.hidden = false;
+      const input = form.querySelector("[data-token-input]");
+      if (input) input.focus();
+    }
+  });
+  const category = form.querySelector('input[name="category"]');
+  if (category) {
+    form.querySelector("[data-token-input]")?.addEventListener("input", function () {
+      const message = document.getElementById("category-error");
+      if (message && category.value.trim()) message.hidden = true;
+    });
+  }
+})();

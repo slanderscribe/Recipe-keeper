@@ -530,3 +530,6 @@ input[type="file"] { font-weight: 400; }
   font-family: Fraunces, Georgia, serif; font-weight: 800; font-size: 1.05rem; color: var(--brass-light);
   letter-spacing: .02em;
 }
+
+.required { color: var(--danger); font-weight: 700; font-size: .85rem; }
+.error-text { color: var(--danger); font-weight: 600; margin: .4rem 0 0; }

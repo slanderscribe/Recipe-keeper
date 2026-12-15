@@ -32,7 +32,7 @@
     </div>
     <div class="row2">
       <div class="field">
-        <span class="field-label">Categories</span>
+        <span class="field-label">Categories <span class="required">(required)</span></span>
         <div class="tokens" data-tokens data-suggest="{{ url_for('suggest') }}">
           <input type="hidden" name="category" value="{{ recipe.category or '' }}">
           <span class="token-list"></span>
@@ -40,19 +40,9 @@
                  placeholder="Add a category, e.g. Holiday" aria-label="Add a category">
           <ul class="suggest" role="listbox" hidden></ul>
         </div>
-        <p class="muted small">The first one or two are sorted automatically. Add your own, like “Holiday.” Tab or Enter picks the highlighted match; comma also attaches what you typed.</p>
+        <p class="muted small">Pick at least one meal category before saving, such as Breakfast, Dinner or Dessert. Add your own, like “Holiday.” Tab or Enter picks the highlighted match; comma also attaches what you typed.</p>
+        <p id="category-error" class="error-text" hidden>Choose at least one category before saving.</p>
       </div>
-      <label>Tags (comma separated)
-        <input type="text" name="tags" value="{{ (recipe.tags or '').replace(',', ', ') }}" placeholder="dinner, quick, kid-approved">
-      </label>
-      <label>Family rating
-        <select name="rating">
-          <option value="">Not rated</option>
-          {% for n in range(1, 6) %}
-          <option value="{{ n }}" {% if recipe.rating == n %}selected{% endif %}>{{ n }} ★</option>
-          {% endfor %}
-        </select>
-      </label>
     </div>
   </section>
 

@@ -103,17 +103,17 @@ CREATE TABLE IF NOT EXISTS shopping_lines (
 
 INSERT_SQL = """
 INSERT INTO recipes (title, description, servings, prep_minutes, cook_minutes, ingredients,
-    steps, notes, tags, rating, source_url, source_author, source_platform, cover_image,
+    steps, notes, source_url, source_author, source_platform, cover_image,
     category, created_at, updated_at)
 VALUES (:title, :description, :servings, :prep_minutes, :cook_minutes, :ingredients,
-    :steps, :notes, :tags, :rating, :source_url, :source_author, :source_platform,
+    :steps, :notes, :source_url, :source_author, :source_platform,
     :cover_image, :category, :created_at, :updated_at)
 """
 
 UPDATE_SQL = """
 UPDATE recipes SET title=:title, description=:description, servings=:servings,
     prep_minutes=:prep_minutes, cook_minutes=:cook_minutes, ingredients=:ingredients,
-    steps=:steps, notes=:notes, tags=:tags, rating=:rating, source_url=:source_url,
+    steps=:steps, notes=:notes, source_url=:source_url,
     source_author=:source_author, source_platform=:source_platform,
     cover_image=:cover_image, category=:category, updated_at=:updated_at
 WHERE id=:id
@@ -204,8 +204,6 @@ def canonical_category(raw):
 
 def recipe_from_form(form):
     source_url = normalize_url(form.get("source_url", ""))
-    rating = to_int(form.get("rating"))
-    tags = [t.strip().lower().replace(" ", "-") for t in form.get("tags", "").split(",") if t.strip()]
     return {
         "title": form.get("title", "").strip(),
         "description": form.get("description", "").strip(),
@@ -215,8 +213,6 @@ def recipe_from_form(form):
         "ingredients": clean_lines(form.get("ingredients")),
         "steps": clean_lines(form.get("steps")),
         "notes": form.get("notes", "").strip(),
-        "tags": ",".join(dict.fromkeys(tags)),
-        "rating": rating if rating in (1, 2, 3, 4, 5) else None,
         "source_url": source_url,
         "source_author": form.get("source_author", "").strip(),
         "source_platform": detect_platform(source_url) if source_url else "",
@@ -336,7 +332,7 @@ def split_categories(value):
 def matches_words(row, query):
     """Every word typed must start a word in the recipe: 'break' finds 'Breakfast', never 'oatbreakfast'."""
     haystack = " ".join(str(row[k] or "") for k in
-                        ("title", "description", "ingredients", "tags", "source_author", "category"))
+                        ("title", "description", "ingredients", "source_author", "category"))
     words = re.split(r"[^a-z0-9]+", haystack.lower())
     return all(any(w.startswith(term) for w in words if w) for term in re.split(r"[^a-z0-9]+", query.lower()) if term)
 
@@ -353,15 +349,13 @@ def all_category_names():
 @app.route("/")
 def index():
     q = request.args.get("q", "").strip()
-    tag = request.args.get("tag", "").strip().lower()
     cat = request.args.get("cat", "").strip()
     db = get_db()
 
     # Category tabs: every default category, any custom ones in use, and recipes with none.
-    all_rows = db.execute("SELECT category, tags FROM recipes").fetchall()
-    display, counts, uncategorized, tag_set = {}, {}, 0, set()
+    all_rows = db.execute("SELECT category FROM recipes").fetchall()
+    display, counts, uncategorized = {}, {}, 0
     for row in all_rows:
-        tag_set.update(t for t in row["tags"].split(",") if t)
         names = split_categories(row["category"])
         if not names:
             uncategorized += 1
@@ -384,9 +378,6 @@ def index():
     elif cat:
         sql += " AND (',' || lower(category) || ',') LIKE ?"
         params.append(f"%,{cat.lower()},%")
-    if tag:
-        sql += " AND (',' || tags || ',') LIKE ?"
-        params.append(f"%,{tag},%")
     sql += " ORDER BY updated_at DESC"
     recipes = db.execute(sql, params).fetchall()
     if q:
@@ -394,13 +385,13 @@ def index():
     layout = request.args.get("view", "carousel")
     if layout not in ("carousel", "grid"):
         layout = "carousel"
-    return render_template("index.html", recipes=recipes, q=q, tag=tag, cat=cat, layout=layout,
-                           categories=categories, total=len(all_rows), all_tags=sorted(tag_set))
+    return render_template("index.html", recipes=recipes, q=q, cat=cat, layout=layout,
+                           categories=categories, total=len(all_rows))
 
 
 @app.route("/suggest")
 def suggest():
-    """Live suggestions while typing in the search box: categories, tags, titles and authors."""
+    """Live suggestions while typing in the search box: categories, titles and authors."""
     q = request.args.get("q", "").strip().lower()
     if not q:
         return jsonify([])
@@ -416,10 +407,9 @@ def suggest():
     pool = {}
     for name in DEFAULT_CATEGORIES + SUGGESTED_CATEGORIES:
         pool.setdefault(name.lower(), name)
-    for row in db.execute("SELECT category, tags, title, source_author FROM recipes").fetchall():
+    for row in db.execute("SELECT category, title, source_author FROM recipes").fetchall():
         # Each category on its own, so "Breakfast,Snacks" offers "Breakfast" and "Snacks".
         candidates = split_categories(row["category"]) + [row["title"], row["source_author"]]
-        candidates += [t.replace("-", " ") for t in row["tags"].split(",") if t]
         for value in candidates:
             value = (value or "").strip()
             if value:
@@ -445,6 +435,9 @@ def new_recipe():
         data = recipe_from_form(request.form)
         if not data["title"]:
             flash("Give the recipe a title before saving.", "error")
+            return render_template("recipe_form.html", recipe=data, mode="new")
+        if not data["category"]:
+            flash("Choose at least one category before saving.", "error")
             return render_template("recipe_form.html", recipe=data, mode="new")
         stamp = now()
         db = get_db()
@@ -612,7 +605,6 @@ def view_recipe(recipe_id):
         media=media,
         ingredients=split_lines(row["ingredients"]),
         steps=split_lines(row["steps"]),
-        tags=[t for t in row["tags"].split(",") if t],
     )
 
 
@@ -626,6 +618,10 @@ def edit_recipe(recipe_id):
         data = recipe_from_form(request.form)
         if not data["title"]:
             flash("Give the recipe a title before saving.", "error")
+            return render_template("recipe_form.html", recipe={**dict(row), **data, "id": recipe_id},
+                                   mode="edit")
+        if not data["category"]:
+            flash("Choose at least one category before saving.", "error")
             return render_template("recipe_form.html", recipe={**dict(row), **data, "id": recipe_id},
                                    mode="edit")
         data["cover_image"] = data["cover_image"] or row["cover_image"]
@@ -650,16 +646,6 @@ def delete_recipe(recipe_id):
     db.commit()
     flash("Recipe deleted.", "ok")
     return redirect(url_for("index"))
-
-
-@app.route("/recipes/<int:recipe_id>/rating", methods=["POST"])
-def set_rating(recipe_id):
-    rating = to_int(request.form.get("rating"))
-    rating = rating if rating in (1, 2, 3, 4, 5) else None
-    db = get_db()
-    db.execute("UPDATE recipes SET rating=?, updated_at=? WHERE id=?", (rating, now(), recipe_id))
-    db.commit()
-    return redirect(url_for("view_recipe", recipe_id=recipe_id))
 
 
 @app.route("/media/<int:media_id>/cover", methods=["POST"])

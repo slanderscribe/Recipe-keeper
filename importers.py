@@ -261,8 +261,8 @@ def parse_page(page_html, url):
 
     draft = {
         "title": "", "description": "", "servings": "", "prep_minutes": None,
-        "cook_minutes": None, "ingredients": "", "steps": "", "notes": "", "tags": "",
-        "rating": None, "source_url": url, "source_platform": detect_platform(url),
+        "cook_minutes": None, "ingredients": "", "steps": "", "notes": "",
+        "source_url": url, "source_platform": detect_platform(url),
         "source_author": "", "cover_image": "",
     }
 
@@ -310,8 +310,8 @@ def import_from_url(url, dest_dir=None):
         if platform in SOCIAL_PLATFORMS:
             draft = {
                 "title": "", "description": "", "servings": "", "prep_minutes": None,
-                "cook_minutes": None, "ingredients": "", "steps": "", "notes": "", "tags": "",
-                "rating": None, "source_url": url, "source_platform": platform,
+                "cook_minutes": None, "ingredients": "", "steps": "", "notes": "",
+                "source_url": url, "source_platform": platform,
                 "source_author": "", "cover_image": "",
             }
             label = platform.capitalize()

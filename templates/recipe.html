@@ -15,14 +15,7 @@
         {% if r.servings %}<span class="pill soft">Serves {{ r.servings }}</span>{% endif %}
         {% if r.prep_minutes %}<span class="pill soft">Prep {{ r.prep_minutes }} min</span>{% endif %}
         {% if r.cook_minutes %}<span class="pill soft">Cook {{ r.cook_minutes }} min</span>{% endif %}
-        {% for t in tags %}<span class="pill soft">#{{ t }}</span>{% endfor %}
       </p>
-      <form method="post" action="{{ url_for('set_rating', recipe_id=r.id) }}" class="stars-form">
-        {% for n in range(1, 6) %}
-          <button name="rating" value="{{ n }}" class="star {{ 'on' if r.rating and n <= r.rating }}"
-                  title="{{ n }} star{{ '' if n == 1 else 's' }}">★</button>
-        {% endfor %}
-      </form>
       <p class="actions">
         <button type="button" class="btn ghost" data-share data-share-url="{{ url_for('share_text', recipe_id=r.id) }}" data-share-title="{{ r.title }}">Share</button>
         <a class="btn ghost" href="{{ url_for('edit_recipe', recipe_id=r.id) }}">Edit</a>
