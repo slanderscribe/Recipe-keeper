@@ -4,6 +4,18 @@
 <h1>{{ 'Add a recipe' if mode == 'new' else 'Edit recipe' }}</h1>
 
 {% if mode == 'new' %}
+<section class="card">
+  <h2>Capture from photos</h2>
+  <p class="muted">Upload photos of handwritten cards, cookbook pages or a PDF. The app reads them into a draft recipe for you to check and save.</p>
+  <p><a class="btn" href="{{ url_for('capture') }}">Capture from photos</a></p>
+</section>
+
+<section class="card">
+  <h2>Pantry tracker</h2>
+  <p class="muted">Tap what you have on hand, then find the recipes that use the most of it.</p>
+  <p><a class="btn ghost" href="{{ url_for('pantry') }}">Open pantry tracker</a></p>
+</section>
+
 <section class="card import-box">
   <h2>Import from a link</h2>
   <p class="muted">Paste a link from Instagram, TikTok, YouTube, Pinterest or a recipe site. We'll fill in what we can, then you check it and save.</p>
